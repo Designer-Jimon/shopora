@@ -8,6 +8,7 @@ import {
   getStorefrontLatestDesign,
   canPreviewDraft,
 } from '@/lib/storefront';
+import { getActiveDiscountRules } from '@/lib/discounts';
 import DesignCover from '@/components/storefront-design/DesignCover';
 import ProductCard from '../_components/ProductCard';
 
@@ -24,8 +25,9 @@ export default async function StoreHome({
   const biz = await getStorefrontBusiness(params.slug);
   if (!biz) notFound();
 
+  const rules = await getActiveDiscountRules(biz.id);
   const [arrivals, categories] = await Promise.all([
-    listNewArrivals(biz.id, 8),
+    listNewArrivals(biz.id, 8, rules),
     listStorefrontCategories(biz.id),
   ]);
 
@@ -168,7 +170,7 @@ export default async function StoreHome({
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
             {arrivals.map((product) => (
-              <ProductCard key={product.id} product={product} basePath={`/${biz.slug}`} />
+              <ProductCard key={product.id} product={product} basePath={`/${biz.slug}`} rules={rules} />
             ))}
           </div>
         )}

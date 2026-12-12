@@ -9,6 +9,8 @@ import { cookies } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { resolveTheme, type BusinessTheme } from '@/lib/theme';
 import { serializeProduct, type SerializedProduct } from '@/lib/catalog';
+import { resolveUnitPrice, type PricingRule } from '@/lib/pricing';
+import { getActiveDiscountRules } from '@/lib/discounts';
 import type { StorefrontDesignDoc } from '@/lib/storefront-design/types';
 
 export type StorefrontBusiness = {
@@ -102,6 +104,7 @@ export type StorefrontListParams = {
   sort?: string;
   page?: number;
   pageSize?: number;
+  rules?: PricingRule[];
 };
 
 export type StorefrontListResult = {
@@ -116,8 +119,9 @@ const SORTS = new Set(['newest', 'price_asc', 'price_desc']);
 
 /**
  * Public product listing. Only active products of the given business. The
- * effective price (discountPrice ?? price) drives price range + sort; total
- * reflects ALL matching products. Catalog size is bounded by the Phase 9
+ * effective price (from the pricing engine: base vs discountPrice vs active
+ * store discounts) drives price range + sort; total reflects ALL matching
+ * products. Catalog size is bounded by the Phase 9
  * product_limit stub (≤50), so in-memory filtering after one scoped query is
  * fine at this scale and keeps the effective-price semantics exact.
  */
@@ -145,20 +149,29 @@ export async function listStorefrontProducts(
     include: PRODUCT_INCLUDE,
   });
 
+  const rules = params.rules ?? (await getActiveDiscountRules(businessId));
+  const effOf = (p: SerializedProduct) =>
+    resolveUnitPrice({
+      base: p.price,
+      discountPrice: p.discountPrice,
+      productId: p.id,
+      categoryId: p.categoryId,
+      rules,
+    }).unit;
+
   let list = rows.map((r) => serializeProduct(r));
 
   if (typeof minPrice === 'number' || typeof maxPrice === 'number') {
     list = list.filter((p) => {
-      const eff = p.discountPrice ?? p.price;
+      const eff = effOf(p);
       if (typeof minPrice === 'number' && eff < minPrice) return false;
       if (typeof maxPrice === 'number' && eff > maxPrice) return false;
       return true;
     });
   }
 
-  const eff = (p: SerializedProduct) => p.discountPrice ?? p.price;
-  if (sort === 'price_asc') list.sort((a, b) => eff(a) - eff(b));
-  else if (sort === 'price_desc') list.sort((a, b) => eff(b) - eff(a));
+  if (sort === 'price_asc') list.sort((a, b) => effOf(a) - effOf(b));
+  else if (sort === 'price_desc') list.sort((a, b) => effOf(b) - effOf(a));
   else list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const total = list.length;
@@ -176,8 +189,8 @@ export async function listStorefrontProducts(
 }
 
 /** Newest active products for the storefront (homepage "New arrivals"). */
-export async function listNewArrivals(businessId: string, take = 8): Promise<SerializedProduct[]> {
-  const result = await listStorefrontProducts({ businessId, sort: 'newest', pageSize: take });
+export async function listNewArrivals(businessId: string, take = 8, rules?: PricingRule[]): Promise<SerializedProduct[]> {
+  const result = await listStorefrontProducts({ businessId, sort: 'newest', pageSize: take, rules });
   return result.products;
 }
 

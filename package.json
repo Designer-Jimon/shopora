@@ -28,6 +28,8 @@
     "test:subscription": "node scripts/verify-subscription.mjs",
     "test:admin": "node scripts/verify-admin.mjs",
     "test:order-detail": "node scripts/verify-order-detail.mjs",
+    "test:customers": "node scripts/verify-customers.mjs",
+    "test:discounts": "node scripts/verify-discounts.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

@@ -1,16 +1,8 @@
 import MetricCard from '../_components/MetricCard';
+import { requireDashboardAccess } from '@/lib/dashboard';
+import { countDistinctCustomers } from '@/lib/customers';
 
-// Placeholder metrics for the Phase 4 dashboard shell. No products/orders exist
-// yet, so every value is zero/empty. Wired to real data in later phases.
-const METRICS = [
-  { label: 'Total sales', value: '₦0.00', hint: 'All time' },
-  { label: 'Sales this month', value: '₦0.00', hint: 'September 2026' },
-  { label: 'Total orders', value: '0', hint: 'All time' },
-  { label: 'Pending orders', value: '0', hint: 'Awaiting fulfilment' },
-  { label: 'Completed orders', value: '0', hint: 'Delivered' },
-  { label: 'Total customers', value: '0', hint: 'Registered buyers' },
-  { label: 'Low stock products', value: '0', hint: 'Below threshold' },
-] as const;
+export const dynamic = 'force-dynamic';
 
 function EmptyWidget({ title, body }: { title: string; body: string }) {
   return (
@@ -23,7 +15,24 @@ function EmptyWidget({ title, body }: { title: string; body: string }) {
   );
 }
 
-export default function DashboardHomePage() {
+export default async function DashboardHomePage() {
+  const access = await requireDashboardAccess();
+  const totalCustomers = await countDistinctCustomers(access.businessId);
+
+  // "Total customers" is live — it shares the exact same distinct-customer
+  // projection as the Sales → Customers list (countDistinctCustomers), so the
+  // two numbers can never disagree. The remaining cards are still Phase 4
+  // placeholders wired up in later C-phases.
+  const metrics = [
+    { label: 'Total sales', value: '₦0.00', hint: 'All time' },
+    { label: 'Sales this month', value: '₦0.00', hint: 'September 2026' },
+    { label: 'Total orders', value: '0', hint: 'All time' },
+    { label: 'Pending orders', value: '0', hint: 'Awaiting fulfilment' },
+    { label: 'Completed orders', value: '0', hint: 'Delivered' },
+    { label: 'Total customers', value: totalCustomers.toLocaleString('en-NG'), hint: 'Distinct buyers' },
+    { label: 'Low stock products', value: '0', hint: 'Below threshold' },
+  ];
+
   return (
     <div>
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
@@ -37,7 +46,7 @@ export default function DashboardHomePage() {
 
       {/* Metric cards */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {METRICS.map((m) => (
+        {metrics.map((m) => (
           <MetricCard key={m.label} label={m.label} value={m.value} hint={m.hint} />
         ))}
       </div>

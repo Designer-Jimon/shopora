@@ -11,6 +11,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cache } from 'react';
 import prisma from '@/lib/prisma';
+import { resolveUnitPrice, round2, type PricingRule } from '@/lib/pricing';
+import { getActiveDiscountRules } from '@/lib/discounts';
 import type { CartItem, Product, ProductVariant } from '@prisma/client';
 
 export const CART_COOKIE = 'shopora_cart_session';
@@ -58,7 +60,7 @@ export async function resolveCartBusiness(slugRaw: string) {
 // ------------------------------------------------------------------
 
 type CartItemRow = CartItem & {
-  product: Pick<Product, 'id' | 'name' | 'slug' | 'price' | 'discountPrice' | 'status' | 'stockQuantity'> & {
+  product: Pick<Product, 'id' | 'name' | 'slug' | 'price' | 'discountPrice' | 'status' | 'stockQuantity' | 'categoryId'> & {
     images?: { url: string; position: number }[];
   };
   variant: (Pick<ProductVariant, 'id' | 'color' | 'size' | 'priceOverride' | 'stockQuantity'> & { images?: never }) | null;
@@ -90,7 +92,8 @@ export type CartView = {
   empty: boolean;
 };
 
-/** Effective per-unit price for a selection (variant override wins, then discount). Accepts Decimal or number. */
+/** Effective per-unit price for a selection (base + product discount; store
+ * discounts are applied via the pricing engine which is the single source). */
 export function linePrice(
   product: { price: unknown; discountPrice: unknown },
   variant: { priceOverride: unknown } | null,
@@ -101,12 +104,19 @@ export function linePrice(
   return { unit: Number(discount), original: base };
 }
 
-function cartItemToLine(item: CartItemRow): CartLine {
+function cartItemToLine(item: CartItemRow, rules: readonly PricingRule[]): CartLine {
   const variantLabel =
     item.variant != null
       ? [item.variant.color, item.variant.size].filter(Boolean).join(' / ')
       : null;
-  const { unit, original } = linePrice(item.product, item.variant);
+  const base = Number(item.variant?.priceOverride ?? item.product.price);
+  const { original, unit } = resolveUnitPrice({
+    base,
+    discountPrice: item.product.discountPrice != null ? Number(item.product.discountPrice) : null,
+    productId: item.product.id,
+    categoryId: item.product.categoryId ?? null,
+    rules,
+  });
   const stock = item.variant ? item.variant.stockQuantity : item.product.stockQuantity;
   const imageUrl =
     item.product.images
@@ -124,7 +134,7 @@ function cartItemToLine(item: CartItemRow): CartLine {
     originalPrice: original,
     quantity: item.quantity,
     stock,
-    lineTotal: unit * item.quantity,
+    lineTotal: round2(unit * item.quantity),
   };
 }
 
@@ -142,6 +152,7 @@ export async function getCartView(cart: { id: string; sessionId: string; busines
           discountPrice: true,
           status: true,
           stockQuantity: true,
+          categoryId: true,
           images: { select: { url: true, position: true }, orderBy: { position: 'asc' } },
         },
       },
@@ -149,9 +160,10 @@ export async function getCartView(cart: { id: string; sessionId: string; busines
     },
   });
 
-  const lines = items.map(cartItemToLine);
-  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-  const discountTotal = lines.reduce((s, l) => s + (l.originalPrice - l.unitPrice) * l.quantity, 0);
+  const rules = await getActiveDiscountRules(cart.businessId);
+  const lines = items.map((item) => cartItemToLine(item, rules));
+  const subtotal = round2(lines.reduce((s, l) => s + l.lineTotal, 0));
+  const discountTotal = round2(lines.reduce((s, l) => s + (l.originalPrice - l.unitPrice) * l.quantity, 0));
   const itemCount = lines.reduce((s, l) => s + l.quantity, 0);
 
   return {

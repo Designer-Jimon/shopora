@@ -92,6 +92,7 @@ model Business {
   storefrontDesigns StorefrontDesign[]
   auditLogs      AuditLog[]
   supportTickets SupportTicket[]
+  storeDiscounts StoreDiscount[]
 
   @@index([slug])
   @@index([isActive])
@@ -196,6 +197,7 @@ model Category {
   parent   Category?          @relation("CategoryChildren", fields: [parentId], references: [id], onDelete: SetNull)
   children Category[]         @relation("CategoryChildren")
   products Product[]
+  storeDiscountCategories StoreDiscountCategory[]
 
   @@unique([businessId, slug])
   @@index([businessId])
@@ -239,6 +241,7 @@ model Product {
   inventory InventoryTransaction[]
   cartItems CartItem[]
   orderItems OrderItem[]
+  storeDiscountProducts StoreDiscountProduct[]
 
   @@unique([businessId, slug])
   @@index([businessId])
@@ -773,4 +776,77 @@ model StorefrontDesign {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId])
+}
+
+// ---------------------------------------------------------------------------
+// StoreDiscount — a MERCHANT-configured automatic discount (Phase C2a). Unlike
+// the platform-level `Coupon` model (Phase 10, subscription/perk codes), this is
+// tenant-scoped: every row belongs to exactly one Business and is applied by the
+// shared pricing engine (src/lib/pricing.ts) to that business's storefront,
+// cart, checkout and order creation.
+//
+//   type   — 'percent' (value = 1..100) | 'fixed' (value = NGN amount)
+//   scope  — 'all' (whole store) | 'products' | 'categories' (target joins)
+//   window — startsAt (required) … endsAt (nullable = open-ended)
+//   enabled— merchant on/off switch
+//
+// Status (scheduled | active | expired | disabled) is DERIVED from enabled +
+// the date window at read time — never stored. See discountStatus() in
+// src/lib/discounts.ts.
+//
+// PRECEDENCE: discounts never stack. For each line the LOWEST unit price wins
+// among the base price, Product.discountPrice, and any applicable active
+// discount (see resolveUnitPrice in src/lib/pricing.ts).
+// ---------------------------------------------------------------------------
+model StoreDiscount {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  type       String   // percent | fixed
+  value      Decimal  @db.Decimal(12, 2)
+  scope      String   @default("all") // all | products | categories
+  startsAt   DateTime
+  endsAt     DateTime?
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business   Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products   StoreDiscountProduct[]
+  categories StoreDiscountCategory[]
+
+  @@index([businessId])
+  @@index([businessId, enabled])
+  @@index([businessId, startsAt, endsAt])
+}
+
+// ---------------------------------------------------------------------------
+// StoreDiscountProduct — which products a 'products'-scoped discount targets.
+// ---------------------------------------------------------------------------
+model StoreDiscountProduct {
+  id         String @id @default(cuid())
+  discountId String
+  productId  String
+
+  discount StoreDiscount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([discountId, productId])
+  @@index([productId])
+}
+
+// ---------------------------------------------------------------------------
+// StoreDiscountCategory — which categories a 'categories'-scoped discount
+// targets. Applies to every product in the category.
+// ---------------------------------------------------------------------------
+model StoreDiscountCategory {
+  id         String @id @default(cuid())
+  discountId String
+  categoryId String
+
+  discount StoreDiscount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  category Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([discountId, categoryId])
+  @@index([categoryId])
 }

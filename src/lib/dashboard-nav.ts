@@ -7,9 +7,9 @@
 // src/lib/tenant.ts). Never treat visibility here as a security boundary.
 //
 // Permission gates reference seeded permissions (src/lib/auth/permissions.ts).
-// Sections that have no seeded permission yet (marketing / subscription) use
-// forward-looking permission names; until those are seeded, Staff never holds
-// them, so those sections are Owner-only.
+// Marketing uses `marketing.manage` and Subscription uses `subscription.manage`
+// — both seeded but Owner-only (never granted to Staff), so those sections stay
+// Owner-only as intended.
 
 export type DashboardNavItem = {
   label: string;

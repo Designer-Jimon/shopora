@@ -32,6 +32,10 @@ export const SEED_PERMISSIONS: SeedPermission[] = [
   { name: 'customers.read',   description: 'View customers',          category: 'customers' },
   { name: 'customers.write',  description: 'Edit customer details',   category: 'customers' },
 
+  // ── Marketing ─────────────────────────────────────────────────────
+  // Owner-only (not granted to Staff): discounts, coupons, promotions.
+  { name: 'marketing.manage', description: 'Manage discounts, coupons and promotions', category: 'marketing' },
+
   // ── Staff ─────────────────────────────────────────────────────────
   { name: 'staff.manage',     description: 'Invite/remove staff, assign roles', category: 'staff' },
 

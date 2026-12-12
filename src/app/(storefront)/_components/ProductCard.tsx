@@ -3,17 +3,26 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { SerializedProduct } from '@/lib/catalog';
-import { formatPrice, discountPercent } from '@/lib/format';
+import { effectiveDisplayPrice, type PricingRule } from '@/lib/pricing';
+import { formatPrice } from '@/lib/format';
 
 export default function ProductCard({
   product,
   basePath,
+  rules = [],
 }: {
   product: SerializedProduct;
   basePath: string;
+  rules?: PricingRule[];
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const pct = discountPercent(product.price, product.discountPrice);
+  const { original, effective, percent } = effectiveDisplayPrice({
+    base: product.price,
+    discountPrice: product.discountPrice,
+    productId: product.id,
+    categoryId: product.categoryId,
+    rules,
+  });
   const out = product.effectiveStock === 0;
   const low = !out && product.effectiveStock <= 5;
 
@@ -40,12 +49,12 @@ export default function ProductCard({
             </span>
           </div>
         )}
-        {pct != null && (
+        {percent != null && (
           <span
             className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-xs font-bold text-white"
             style={{ background: 'var(--sf-primary)' }}
           >
-            -{pct}%
+            -{percent}%
           </span>
         )}
         {out && (
@@ -61,11 +70,11 @@ export default function ProductCard({
         </p>
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-bold" style={{ color: 'var(--sf-primary)' }}>
-            {formatPrice(product.discountPrice ?? product.price)}
+            {formatPrice(effective)}
           </span>
-          {product.discountPrice != null && (
+          {percent != null && (
             <span className="text-xs text-[var(--sf-muted)] line-through line-clamp-1">
-              {formatPrice(product.price)}
+              {formatPrice(original)}
             </span>
           )}
           <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-[var(--sf-muted)]">

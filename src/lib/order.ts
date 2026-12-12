@@ -13,7 +13,9 @@
 
 import prisma from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
-import { findCart, linePrice } from '@/lib/cart';
+import { findCart } from '@/lib/cart';
+import { resolveUnitPrice, round2 } from '@/lib/pricing';
+import { getActiveDiscountRules } from '@/lib/discounts';
 
 export type DeliveryMethod = {
   id: string;
@@ -135,6 +137,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   }
 
   try {
+    const rulesLoaded = await getActiveDiscountRules(businessId);
     const order = await prisma.$transaction(async (tx) => {
       const cart = await findCart(businessId, sessionId);
       if (!cart) throw new CheckoutError('Cart not found');
@@ -151,6 +154,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
               discountPrice: true,
               status: true,
               stockQuantity: true,
+              categoryId: true,
             },
           },
           variant: {
@@ -198,14 +202,21 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           );
         }
 
-        const { unit, original } = linePrice(item.product, liveVariant);
+        const base = Number(liveVariant?.priceOverride ?? item.product.price);
+        const { unit, original } = resolveUnitPrice({
+          base,
+          discountPrice: item.product.discountPrice != null ? Number(item.product.discountPrice) : null,
+          productId: item.product.id,
+          categoryId: item.product.categoryId ?? null,
+          rules: rulesLoaded,
+        });
         prepared.push({
           itemId: item.id,
           product: item.product,
           variant: liveVariant,
           quantity: item.quantity,
-          unit,
-          original,
+          unit: round2(unit),
+          original: round2(original),
         });
       }
 
@@ -231,9 +242,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       }
 
       // Totals.
-      const subtotal = prepared.reduce((s, l) => s + l.unit * l.quantity, 0);
-      const discountTotal = prepared.reduce((s, l) => s + (l.original - l.unit) * l.quantity, 0);
-      const total = subtotal + method.fee;
+      const subtotal = round2(prepared.reduce((s, l) => s + l.unit * l.quantity, 0));
+      const discountTotal = round2(prepared.reduce((s, l) => s + (l.original - l.unit) * l.quantity, 0));
+      const total = round2(subtotal + method.fee);
 
       // Sequential per-business order number.
       const existing = await tx.order.count({ where: { businessId } });

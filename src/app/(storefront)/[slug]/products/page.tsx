@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStorefrontBusiness, listStorefrontCategories, listStorefrontProducts } from '@/lib/storefront';
+import { getActiveDiscountRules } from '@/lib/discounts';
 import ProductCard from '../../_components/ProductCard';
 
 export const dynamic = 'force-dynamic';
@@ -62,9 +63,10 @@ export default async function StoreProducts({
   const sort = SORTS.some((s) => s.value === searchParams.sort) ? String(searchParams.sort) : 'newest';
   const page = Math.max(1, parseInt(searchParams.page ?? '1', 10) || 1);
 
+  const rules = await getActiveDiscountRules(biz.id);
   const [cats, result] = await Promise.all([
     listStorefrontCategories(biz.id),
-    listStorefrontProducts({ businessId: biz.id, q, categoryId: category, minPrice, maxPrice, sort, page, pageSize: 12 }),
+    listStorefrontProducts({ businessId: biz.id, q, categoryId: category, minPrice, maxPrice, sort, page, pageSize: 12, rules }),
   ]);
 
   const base = `/${biz.slug}/products`;
@@ -163,7 +165,7 @@ export default async function StoreProducts({
       {result.products.length > 0 && (
         <div className="mt-4 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
           {result.products.map((product) => (
-            <ProductCard key={product.id} product={product} basePath={base} />
+            <ProductCard key={product.id} product={product} basePath={base} rules={rules} />
           ))}
         </div>
       )}

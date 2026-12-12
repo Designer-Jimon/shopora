@@ -4,14 +4,17 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { SerializedProduct } from '@/lib/catalog';
+import { effectiveDisplayPrice, type PricingRule } from '@/lib/pricing';
 import { formatPrice } from '@/lib/format';
 
 export default function BuyPanel({
   product,
   slug,
+  rules = [],
 }: {
   product: SerializedProduct;
   slug: string;
+  rules?: PricingRule[];
 }) {
   const router = useRouter();
   const { variants } = product;
@@ -43,9 +46,15 @@ export default function BuyPanel({
   const stock = selectedVariant ? selectedVariant.stockQuantity : product.effectiveStock;
   const out = stock === 0;
   const low = !out && stock <= 5;
-  const price = selectedVariant?.priceOverride ?? product.price;
-  const displayPrice = product.discountPrice != null ? Math.min(product.discountPrice, price) : price;
-  const savings = price - displayPrice;
+  const base = selectedVariant?.priceOverride ?? product.price;
+  const { original, effective, percent } = effectiveDisplayPrice({
+    base,
+    discountPrice: product.discountPrice,
+    productId: product.id,
+    categoryId: product.categoryId,
+    rules,
+  });
+  const savings = original - effective;
 
   async function addToCart(buyNow = false) {
     setBusy(true);
@@ -83,11 +92,19 @@ export default function BuyPanel({
       {/* Price */}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-2xl font-black" style={{ color: 'var(--sf-text)' }}>
-          {formatPrice(displayPrice)}
+          {formatPrice(effective)}
         </span>
         {savings > 0 && (
           <span className="text-sm text-[var(--sf-muted)] line-through">
-            {formatPrice(price)}
+            {formatPrice(original)}
+          </span>
+        )}
+        {percent != null && (
+          <span
+            className="rounded-full px-2 py-0.5 text-xs font-bold text-white"
+            style={{ background: 'var(--sf-primary)' }}
+          >
+            -{percent}%
           </span>
         )}
       </div>

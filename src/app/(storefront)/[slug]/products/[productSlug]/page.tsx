@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStorefrontBusiness, getStorefrontProduct } from '@/lib/storefront';
+import { getActiveDiscountRules } from '@/lib/discounts';
 import Gallery from '../../../_components/Gallery';
 import BuyPanel from '../../../_components/BuyPanel';
 
@@ -32,6 +33,8 @@ export default async function StoreProductDetail({
 
   const product = await getStorefrontProduct(biz.id, params.productSlug);
   if (!product) notFound();
+
+  const rules = await getActiveDiscountRules(biz.id);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -79,7 +82,7 @@ export default async function StoreProductDetail({
           )}
 
           <div className="mt-6">
-            <BuyPanel product={product} slug={biz.slug} />
+            <BuyPanel product={product} slug={biz.slug} rules={rules} />
           </div>
 
           {product.sku && (

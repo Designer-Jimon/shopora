@@ -1,5 +1,10 @@
-import SectionLanding from '../_components/SectionLanding';
+import { redirect } from 'next/navigation';
+import { requireDashboardAccess } from '@/lib/dashboard';
+import { buildDashboardNav } from '@/lib/dashboard-nav';
 
-export default function PaymentsLanding() {
-  return <SectionLanding sectionPath="/payments" />;
+export default async function PaymentsLanding() {
+  const access = await requireDashboardAccess();
+  const nav = buildDashboardNav(access.businessRole, access.permissions);
+  const section = nav.find((s) => s.href === '/payments');
+  redirect(section?.children[0]?.href ?? '/dashboard');
 }

@@ -5,7 +5,7 @@
 // persistent sidebar. The nav is permission-filtered server-side and passed in
 // as `nav`; this component only renders it (client-side active state).
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { DashboardNavSection } from '@/lib/dashboard-nav';
@@ -49,7 +49,29 @@ function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const section of nav) {
+      if (section.children.length > 0 && isSectionActive(pathname, section.href)) {
+        initial[section.href] = true;
+      }
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    setOpenSections((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const section of nav) {
+        if (section.children.length > 0 && isSectionActive(pathname, section.href) && !next[section.href]) {
+          next[section.href] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pathname, nav]);
 
   return (
     <div className="flex h-full flex-col">
@@ -67,14 +89,44 @@ function SidebarContent({
           {nav.map((section) => {
             const sectionActive = isSectionActive(pathname, section.href);
             const hasChildren = section.children.length > 0;
-            const childrenVisible = !(hasChildren && collapsed[section.href] && !sectionActive);
+            const isOpen = hasChildren && !!openSections[section.href];
             return (
               <li key={section.href}>
-                <div className="flex items-center">
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenSections((prev) => ({ ...prev, [section.href]: !prev[section.href] }))
+                    }
+                    aria-expanded={isOpen}
+                    aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${section.label}`}
+                    className={`flex w-full items-center rounded-md px-3 py-2 text-sm font-medium ${
+                      sectionActive
+                        ? 'bg-[var(--color-primary-50)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary)]'
+                    }`}
+                  >
+                    <span className="flex-1 text-left">{section.label}</span>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden
+                      className={`shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                    >
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+                ) : (
                   <Link
                     href={section.href}
                     onClick={onNavigate}
-                    className={`flex-1 rounded-md px-3 py-2 text-sm font-medium ${
+                    className={`block rounded-md px-3 py-2 text-sm font-medium ${
                       sectionActive
                         ? 'bg-[var(--color-primary-50)] text-[var(--color-primary)]'
                         : 'text-[var(--color-text-muted)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary)]'
@@ -82,32 +134,8 @@ function SidebarContent({
                   >
                     {section.label}
                   </Link>
-                  {hasChildren && (
-                    <button
-                      type="button"
-                      onClick={() => setCollapsed((c) => ({ ...c, [section.href]: childrenVisible }))}
-                      aria-expanded={childrenVisible}
-                      aria-label={`${childrenVisible ? 'Collapse' : 'Expand'} ${section.label}`}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary)]"
-                    >
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                        className={`transition-transform ${childrenVisible ? 'rotate-90' : ''}`}
-                      >
-                        <path d="m9 18 6-6-6-6" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-                {childrenVisible && (
+                )}
+                {hasChildren && isOpen && (
                   <ul className="mt-1 space-y-1 pl-3">
                     {section.children.map((child) => {
                       const active = isItemActive(pathname, child.href);

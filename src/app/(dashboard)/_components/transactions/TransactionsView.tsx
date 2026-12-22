@@ -1,7 +1,8 @@
-// Shared transactions view — rendered by both /payments/transactions and
+// Shared transactions view ??" rendered by both /payments/transactions and
 // /sales/transactions so there is exactly one table implementation. Server
 // component: the page passes in the already tenant-scoped rows.
 
+import Link from 'next/link';
 import { formatPrice } from '@/lib/format';
 import type { TransactionRow } from '@/lib/transactions';
 
@@ -34,7 +35,7 @@ export default function TransactionsView({ transactions }: { transactions: Trans
         <div className="mt-6 rounded-lg border border-dashed border-[var(--color-border)] bg-white p-10 text-center">
           <p className="text-sm font-medium text-[var(--color-text)]">No transactions yet</p>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Once customers check out — online or via transfer — the payment records will appear here.
+            Once customers check out ??" online or via transfer ??" the payment records will appear here.
           </p>
         </div>
       )}
@@ -53,31 +54,48 @@ export default function TransactionsView({ transactions }: { transactions: Trans
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border)]">
-              {transactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-[var(--color-muted)]/5">
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[var(--color-text)]">
-                    {tx.providerRef ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-[var(--color-text)]">
-                    {tx.orderNumber ? `#${tx.orderNumber}` : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-[var(--color-text)]">{tx.provider}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className="inline-block rounded-full px-2 py-0.5 text-xs font-semibold"
-                      style={statusStyle(tx.status)}
-                    >
-                      {TX_STATUS_LABELS[tx.status] ?? tx.status}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-[var(--color-text)]">
-                    {tx.amount ? formatPrice(tx.amount) : '—'}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right text-[var(--color-text-muted)]">
-                    {tx.createdAt.toLocaleString('en-NG')}
-                  </td>
-                </tr>
-              ))}
+              {transactions.map((tx) => {
+                const orderHref = tx.orderId ? `/sales/orders/${tx.orderId}` : null;
+                return (
+                  <tr key={tx.id} className="hover:bg-[var(--color-muted)]/5">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[var(--color-text)]">
+                      {orderHref ? (
+                        <Link href={orderHref} className="hover:text-[var(--color-primary)] hover:underline">
+                          {tx.providerRef ?? '-'}
+                        </Link>
+                      ) : (
+                        tx.providerRef ?? '-'
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--color-text)]">
+                      {orderHref && tx.orderNumber ? (
+                        <Link href={orderHref} className="font-medium hover:text-[var(--color-primary)] hover:underline">
+                          #{tx.orderNumber}
+                        </Link>
+                      ) : tx.orderNumber ? (
+                        `#${tx.orderNumber}`
+                      ) : (
+                        '-'
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--color-text)]">{tx.provider}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className="inline-block rounded-full px-2 py-0.5 text-xs font-semibold"
+                        style={statusStyle(tx.status)}
+                      >
+                        {TX_STATUS_LABELS[tx.status] ?? tx.status}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-[var(--color-text)]">
+                      {tx.amount ? formatPrice(tx.amount) : '-'}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-[var(--color-text-muted)]">
+                      {tx.createdAt.toLocaleString('en-NG')}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

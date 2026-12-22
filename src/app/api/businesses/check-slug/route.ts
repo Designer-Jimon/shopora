@@ -1,4 +1,4 @@
-// SHOPORA — GET /api/businesses/check-slug?slug=...
+﻿// SHOPORA — GET /api/businesses/check-slug?slug=...
 // Checks whether a store URL slug is available. Returns availability plus a
 // suggested alternative when taken. Optional auth: a session lets the caller
 // exclude their own business from the collision check.
@@ -6,7 +6,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonOk, authErrors } from '@/lib/http';
-import { validateSlug } from '@/lib/validate';
+import { isReservedBusinessSlug, validateBusinessSlug } from '@/lib/validate';
 import { withTenant } from '@/lib/withTenant';
 import { getTenantContext } from '@/lib/tenant';
 
@@ -14,8 +14,13 @@ export const GET = withTenant(async (request: NextRequest) => {
   const raw = request.nextUrl.searchParams.get('slug') ?? '';
   const slug = raw.trim().toLowerCase();
 
-  const slugErr = validateSlug(slug);
-  if (slugErr) return authErrors.badRequest(slugErr);
+  const slugErr = validateBusinessSlug(slug);
+  if (slugErr) {
+    if (isReservedBusinessSlug(slug)) {
+      return jsonOk({ slug, available: false, suggestion: `${slug}-store`, reserved: true, error: slugErr });
+    }
+    return authErrors.badRequest(slugErr);
+  }
 
   const ctx = getTenantContext();
   const ownBusinessId = ctx?.authenticated ? ctx.businessId : undefined;
@@ -36,6 +41,10 @@ export const GET = withTenant(async (request: NextRequest) => {
   let counter = 2;
   for (;;) {
     const c = `${slug}-${counter}`;
+    if (isReservedBusinessSlug(c)) {
+      counter++;
+      continue;
+    }
     const taken = await prisma.business.findFirst({
       where: { slug: c, ...(ownBusinessId ? { id: { not: ownBusinessId } } : {}) },
       select: { id: true },
@@ -46,3 +55,4 @@ export const GET = withTenant(async (request: NextRequest) => {
 
   return jsonOk({ slug, available: false, suggestion });
 });
+

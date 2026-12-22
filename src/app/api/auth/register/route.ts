@@ -5,7 +5,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonCreated, authErrors, jsonValidationErrors } from '@/lib/http';
-import { validateEmail, validatePassword, validateRequired, validateSlug, slugify } from '@/lib/validate';
+import { isReservedBusinessSlug, validateBusinessSlug, validateEmail, validatePassword, validateRequired, slugify } from '@/lib/validate';
 import { hashPassword } from '@/lib/auth/password';
 import { setSessionCookies, issueTokenPair } from '@/lib/auth/session';
 import { rateLimitKey, consumeRateLimit } from '@/lib/rate-limit';
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   if (registerKind === 'business') {
     if (validateRequired(businessName, 'Business name')) errors.push({ field: 'businessName', message: 'Business name is required when registering as a business' });
     if (businessSlug) {
-      const slugErr = validateSlug(businessSlug);
+      const slugErr = validateBusinessSlug(businessSlug);
       if (slugErr) errors.push({ field: 'businessSlug', message: slugErr });
     }
   }
@@ -85,10 +85,10 @@ export async function POST(request: NextRequest) {
       const slug = businessSlug
         ? (businessSlug as string).trim().toLowerCase()
         : slugify(businessName as string);
-      // Ensure unique slug — append suffix if taken
-      let slugAttempt = slug;
+      // Ensure unique slug - append suffix if taken; never use reserved slugs.
+      let slugAttempt = isReservedBusinessSlug(slug) ? `${slug}-store` : slug;
       let counter = 2;
-      while (await tx.business.findUnique({ where: { slug: slugAttempt } })) {
+      while (isReservedBusinessSlug(slugAttempt) || await tx.business.findUnique({ where: { slug: slugAttempt } })) {
         slugAttempt = `${slug}-${counter}`;
         counter++;
       }

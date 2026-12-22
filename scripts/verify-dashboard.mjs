@@ -1,4 +1,4 @@
-// Phase 4 HTTP E2E — dashboard shell.
+// Phase 4 HTTP E2E - dashboard shell.
 // Covers: owner full nav visibility, staff permission-filtered nav, the
 // incomplete-onboarding guard, and the non-business-user redirect.
 
@@ -49,7 +49,7 @@ async function login(email, password='Phase4Pass123!') {
   return { status: r.status, cookie: accessCookie(r.setCookie) };
 }
 
-// Drive onboarding through the API: step 2 → step 3 (own slug) → step 4 → complete.
+// Drive onboarding through the API: step 2 -> step 3 (own slug) -> step 4 -> complete.
 async function completeOnboarding(cookie) {
   let auth = { cookie };
   let r = await req('/api/businesses/me', 'PATCH', { step: 2, name:'Phase4 Mart', category:'Groceries' }, auth);
@@ -103,7 +103,7 @@ async function main() {
   const ownerLogin = await login(OWNER_EMAIL);
   const ownerAuth = { cookie: ownerLogin.cookie };
 
-  console.log('\n2. Owner nav — all sections visible');
+  console.log('\n2. Owner nav - all sections visible');
   const dashOwner = await req('/dashboard', 'GET', undefined, ownerAuth);
   ok('/dashboard loads 200 for completed owner', dashOwner.status===200, `status=${dashOwner.status} loc=${dashOwner.location}`);
   const htmlO = typeof dashOwner.data === 'string' ? dashOwner.data : JSON.stringify(dashOwner.data);
@@ -121,7 +121,7 @@ async function main() {
   ok('owner /products/inventory page 200', invOwner.status===200, `status=${invOwner.status}`);
   ok('mobile hamburger trigger rendered', htmlO.includes('aria-label="Open navigation"'), 'missing drawer trigger');
 
-  console.log('\n3. Staff nav — permission-filtered');
+  console.log('\n3. Staff nav - permission-filtered');
   const staff = await createStaffUser('Phase4 Mart');
   ok('staff user created in business', !!staff);
   const staffLogin = await login(STAFF_EMAIL);
@@ -137,9 +137,15 @@ async function main() {
   for (const label of ['Marketing','Payments','Billing']) {
     ok(`staff hidden from "${label}"`, !hasNav(htmlS, label), `should not see ${label}`);
   }
-  // Store children are gated by settings.write — Domain hidden for staff.
-  ok('staff sees "Store Settings"', hasNav(htmlS, 'Store Settings'), 'missing Store Settings');
-  ok('staff hidden from "Domain"', !hasNav(htmlS, '>Domain<'), 'should not see Domain');
+  // Store children are gated by settings.read (UI) and route-level server guards.
+  // Collapsed sidebar groups do not render child links in SSR HTML, so assert
+  // the Store Settings child link on a page where the Store group is active.
+  const storeSettings = await req('/store/settings', 'GET', undefined, staffAuth);
+  ok('staff /store/settings loads 200', storeSettings.status===200, `status=${storeSettings.status}`);
+  const htmlStoreSettings = typeof storeSettings.data === 'string' ? storeSettings.data : JSON.stringify(storeSettings.data);
+  ok('staff sees "Store Settings"', hasNav(htmlStoreSettings, 'Store Settings'), 'missing Store Settings');
+  ok('staff nav contains Store Settings href', htmlStoreSettings.includes('href="/store/settings"'), 'missing /store/settings href');
+  ok('staff hidden from "Domain"', !htmlS.includes('href="/store/domain"') && !hasNav(htmlS, 'Domain'), 'should not see Domain');
 
   console.log('\n4. Incomplete-onboarding guard');
   const incomplete = await register(INCOMPLETE_EMAIL, 'Phase4 Incomplete');

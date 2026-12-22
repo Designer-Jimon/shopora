@@ -8,7 +8,7 @@
 //   5. Create the Order + OrderItems (price snapshots) + OrderStatusHistory.
 //   6. Empty the cart.
 //
-// Payment is intentionally NOT processed — ORDER_STATUS.payment_pending order
+// Payment is intentionally NOT processed - ORDER_STATUS.payment_pending order
 // lands and payment arrives in Phase 8.
 
 import prisma from '@/lib/prisma';
@@ -16,6 +16,7 @@ import { Prisma } from '@prisma/client';
 import { findCart } from '@/lib/cart';
 import { resolveUnitPrice, round2 } from '@/lib/pricing';
 import { getActiveDiscountRules } from '@/lib/discounts';
+import { quoteDelivery, type DeliveryQuote, type DeliveryZoneRow } from '@/lib/delivery';
 
 export type DeliveryMethod = {
   id: string;
@@ -26,7 +27,7 @@ export type DeliveryMethod = {
 
 export const DEFAULT_DELIVERY_METHODS: DeliveryMethod[] = [
   { id: 'pickup', name: 'Pickup', description: 'Collect in person', fee: 0 },
-  { id: 'standard', name: 'Standard Delivery', description: '2–4 business days', fee: 1500 },
+  { id: 'standard', name: 'Standard Delivery', description: '2-4 business days', fee: 1500 },
   { id: 'express', name: 'Express Delivery', description: 'Same-day / next-day', fee: 3000 },
 ];
 
@@ -86,6 +87,8 @@ export type PlaceOrderInput = {
   customerPhone?: string | null;
   deliveryMethodId: string;
   deliveryConfig: unknown;
+  deliveryZones?: DeliveryZoneRow[];
+  deliveryStateCode?: string | null;
   deliveryAddress?: DeliveryAddress | null;
   paymentMethod?: string;
   notes?: string | null;
@@ -94,6 +97,27 @@ export type PlaceOrderInput = {
 export type PlaceOrderResult =
   | { ok: true; orderId: string; orderNumber: string; total: number }
   | { ok: false; error: string; fieldErrors?: { field: string; message: string }[] };
+
+export async function getDeliveryZonesForBusiness(businessId: string): Promise<DeliveryZoneRow[]> {
+  const zones = await prisma.deliveryZone.findMany({
+    where: { businessId },
+    include: { rates: true },
+    orderBy: { name: 'asc' },
+  });
+  return zones.map((z) => ({
+    stateCode: z.stateCode,
+    name: z.name,
+    isActive: z.isActive,
+    rates: z.rates.map((r) => ({
+      methodId: r.methodId,
+      methodName: r.methodName,
+      fee: Number(r.fee),
+      minDays: r.minDays,
+      maxDays: r.maxDays,
+      isActive: r.isActive,
+    })),
+  }));
+}
 
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
   const {
@@ -105,6 +129,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     customerPhone,
     deliveryMethodId,
     deliveryConfig,
+    deliveryZones,
+    deliveryStateCode,
     deliveryAddress,
     paymentMethod,
     notes,
@@ -123,6 +149,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     return { ok: false, error: 'Unknown delivery method' };
   }
 
+  const zones = deliveryZones ?? await getDeliveryZonesForBusiness(businessId);
+  const quote = quoteDelivery({
+    deliveryConfig,
+    zones,
+    methodId: method.id,
+    stateCode: deliveryStateCode ?? (typeof deliveryAddress?.state === 'string' ? deliveryAddress.state : null),
+  });
+
   if (method.id !== 'pickup') {
     const badField = ['state', 'city', 'address'].find(
       (f) => !(deliveryAddress?.[f as keyof DeliveryAddress] as string | undefined)?.trim(),
@@ -132,6 +166,13 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         ok: false,
         error: `${badField.charAt(0).toUpperCase() + badField.slice(1)} is required for delivery`,
         fieldErrors: [{ field: badField, message: `${badField.charAt(0).toUpperCase() + badField.slice(1)} is required` }],
+      };
+    }
+    if (!quote.deliverable) {
+      return {
+        ok: false,
+        error: quote.reason ?? 'Delivery is not available for the selected state.',
+        fieldErrors: [{ field: 'state', message: quote.reason ?? 'Delivery is not available for the selected state.' }],
       };
     }
   }
@@ -183,7 +224,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
       const prepared: PreparedLine[] = [];
       for (const item of items) {
-        // Live stock comes from the SAME transactional cart query below — the
+        // Live stock comes from the SAME transactional cart query below - the
         // candidate product + variant rows are loaded with stockQuantity, so no
         // per-line re-fetch. Decrement is still guarded by updateMany(stock>=qty).
         if (item.product.status !== 'active') {
@@ -244,7 +285,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       // Totals.
       const subtotal = round2(prepared.reduce((s, l) => s + l.unit * l.quantity, 0));
       const discountTotal = round2(prepared.reduce((s, l) => s + (l.original - l.unit) * l.quantity, 0));
-      const total = round2(subtotal + method.fee);
+      const total = round2(subtotal + quote.fee);
 
       // Sequential per-business order number.
       const existing = await tx.order.count({ where: { businessId } });
@@ -263,10 +304,12 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           customerEmail: customerEmail.trim().toLowerCase(),
           customerPhone: customerPhone?.trim() || null,
           deliveryMethod: method.id,
-          deliveryAddress: deliveryAddress !== null ? (deliveryAddress as Prisma.InputJsonValue) : Prisma.DbNull,
+          deliveryStateCode: quote.stateCode,
+          deliveryQuoteJson: quote as unknown as Prisma.InputJsonValue,
+          deliveryAddress: deliveryAddress ? (deliveryAddress as Prisma.InputJsonValue) : Prisma.DbNull,
           subtotal: subtotal.toFixed(2),
           discountTotal: discountTotal.toFixed(2),
-          deliveryFee: method.fee.toFixed(2),
+          deliveryFee: quote.fee.toFixed(2),
           total: total.toFixed(2),
           notes: notes?.trim() || null,
           items: {
@@ -286,7 +329,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           history: {
             create: {
               status: ORDER_STATUSES.paymentPending,
-              note: 'Order placed — awaiting payment',
+              note: 'Order placed - awaiting payment',
             },
           },
         },
@@ -340,6 +383,8 @@ export type OrderView = {
   customerEmail: string;
   customerPhone: string | null;
   deliveryMethod: string;
+  deliveryStateCode: string | null;
+  deliveryQuote: DeliveryQuote | null;
   deliveryAddress: DeliveryAddress | null;
   subtotal: number;
   discountTotal: number;
@@ -357,6 +402,15 @@ export type OrderView = {
     total: number;
   }[];
   history: { status: string; note: string | null; changedAt: Date }[];
+  transactions: {
+    id: string;
+    provider: string;
+    providerRef: string | null;
+    status: string;
+    amount: number;
+    type: string;
+    createdAt: Date;
+  }[];
 };
 
 /** Order confirmation view scoped by business + order id. */
@@ -366,6 +420,10 @@ export async function getOrderView(businessId: string, orderId: string): Promise
     include: {
       items: { select: { id: true, productName: true, variantLabel: true, quantity: true, unitPrice: true, total: true } },
       history: { select: { status: true, note: true, changedAt: true }, orderBy: { changedAt: 'asc' } },
+      transactions: {
+        select: { id: true, provider: true, providerRef: true, status: true, amount: true, type: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      },
     },
   });
 
@@ -387,6 +445,8 @@ export async function getOrderView(businessId: string, orderId: string): Promise
     customerEmail: order.customerEmail,
     customerPhone: order.customerPhone,
     deliveryMethod: order.deliveryMethod,
+    deliveryStateCode: (order as { deliveryStateCode?: string | null }).deliveryStateCode ?? null,
+    deliveryQuote: ((order as { deliveryQuoteJson?: unknown }).deliveryQuoteJson as DeliveryQuote | null) ?? null,
     deliveryAddress: order.deliveryAddress as DeliveryAddress | null,
     subtotal: Number(order.subtotal),
     discountTotal: Number(order.discountTotal),
@@ -404,6 +464,15 @@ export async function getOrderView(businessId: string, orderId: string): Promise
       total: Number(i.total),
     })),
     history: order.history.map((h) => ({ status: h.status, note: h.note, changedAt: h.changedAt })),
+    transactions: order.transactions.map((t) => ({
+      id: t.id,
+      provider: t.provider,
+      providerRef: t.providerRef,
+      status: t.status,
+      amount: Number(t.amount),
+      type: t.type,
+      createdAt: t.createdAt,
+    })),
   };
 }
 

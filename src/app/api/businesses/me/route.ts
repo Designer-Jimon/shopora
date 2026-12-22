@@ -1,4 +1,4 @@
-// SHOPORA — /api/businesses/me
+﻿// SHOPORA — /api/businesses/me
 //   GET  — return the current authenticated user's business (progress + data)
 //   PATCH — persist business info / branding for a given onboarding step and
 //           advance onboardingStep. Scoped to the owner's business via the
@@ -11,7 +11,7 @@ import prisma from '@/lib/prisma';
 import { jsonOk, jsonError, authErrors } from '@/lib/http';
 import { requireAuth } from '@/lib/tenant';
 import { requireAuthHandler } from '@/lib/withTenant';
-import { validateSlug, validateRequired, slugify } from '@/lib/validate';
+import { validateBusinessSlug, validateRequired, slugify } from '@/lib/validate';
 import { getCurrentBusiness } from '@/lib/business';
 import { resolveTheme } from '@/lib/theme';
 
@@ -77,7 +77,7 @@ export const PATCH = requireAuthHandler(async (request: NextRequest) => {
   } else if (step === 3) {
     // ── Store URL / slug ─────────────────────────────────────────────
     const slugRaw = typeof body.slug === 'string' ? body.slug : undefined;
-    if (slugRaw === undefined || validateSlug(slugRaw)) {
+    if (slugRaw === undefined || validateBusinessSlug(slugRaw)) {
       errors.push({ field: 'slug', message: 'A valid store slug is required' });
     } else {
       const slug = slugRaw.trim().toLowerCase();
@@ -180,3 +180,4 @@ function cleanStr(v: unknown): string | undefined {
 function jsonResponse<T>(data: T, status: number): NextResponse {
   return NextResponse.json(data, { status, headers: { 'Content-Type': 'application/json' } });
 }
+

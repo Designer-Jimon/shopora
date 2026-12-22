@@ -30,6 +30,7 @@
     "test:order-detail": "node scripts/verify-order-detail.mjs",
     "test:customers": "node scripts/verify-customers.mjs",
     "test:discounts": "node scripts/verify-discounts.mjs",
+    "test:delivery": "node scripts/verify-delivery.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

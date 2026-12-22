@@ -196,3 +196,6 @@ export function publicUrlToPath(url: string): string | null {
   const rel = url.slice(PUBLIC_PREFIX.length);
   return path.join(UPLOAD_DIR, rel);
 }
+export function getR2PublicBaseUrl(): string {
+  return (process.env.R2_PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+}

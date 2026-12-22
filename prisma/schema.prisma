@@ -36,11 +36,11 @@ model User {
   orders     Order[]
 
   // Phase 10 platform membership + audit trails
-  platformStaff       PlatformStaff[]
-  auditLogs           AuditLog[]
-  supportTickets      SupportTicket[]
-  assignedTickets     SupportTicket[]  @relation("TicketAssignee")
-  coupons             Coupon[]
+  platformStaff        PlatformStaff[]
+  auditLogs            AuditLog[]
+  supportTickets       SupportTicket[]
+  assignedTickets      SupportTicket[]   @relation("TicketAssignee")
+  coupons              Coupon[]
   platformSettingEdits PlatformSetting[]
 
   @@index([email])
@@ -60,39 +60,42 @@ model User {
 // (see helper in tenant lib) and redirected to /dashboard.
 // ---------------------------------------------------------------------------
 model Business {
-  id               String   @id @default(cuid())
-  name             String
-  slug             String   @unique
-  description      String?
-  category         String?
-  phone            String?
-  whatsappNumber   String?
-  address          String?
-  state            String?
-  country          String?
-  logoUrl          String?
-  bannerUrl        String?
-  themeConfig      Json     @default("{}")
-  onboardingStep   Int      @default(2)
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  description    String?
+  category       String?
+  phone          String?
+  whatsappNumber String?
+  address        String?
+  state          String?
+  country        String?
+  logoUrl        String?
+  bannerUrl      String?
+  themeConfig    Json     @default("{}")
+  onboardingStep Int      @default(2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  deliveryConfig  Json @default("{}")
+  deliveryConfig Json @default("{}")
 
-  staff          BusinessStaff[]
-  categories     Category[]
-  products       Product[]
-  inventory      InventoryTransaction[]
-  carts          Cart[]
-  orders         Order[]
-  paymentProviders PaymentProvider[]
-  transactions   Transaction[]
-  subscription   Subscription?
+  staff             BusinessStaff[]
+  categories        Category[]
+  products          Product[]
+  inventory         InventoryTransaction[]
+  carts             Cart[]
+  orders            Order[]
+  paymentProviders  PaymentProvider[]
+  transactions      Transaction[]
+  subscription      Subscription?
   storefrontDesigns StorefrontDesign[]
-  auditLogs      AuditLog[]
-  supportTickets SupportTicket[]
-  storeDiscounts StoreDiscount[]
+  auditLogs         AuditLog[]
+  supportTickets    SupportTicket[]
+  storeDiscounts    StoreDiscount[]
+  storePromotions   StorePromotion[]
+  deliveryZones     DeliveryZone[]
+  deliveryRates     DeliveryRate[]
 
   @@index([slug])
   @@index([isActive])
@@ -139,9 +142,9 @@ model Role {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  staff       BusinessStaff[]
+  staff         BusinessStaff[]
   platformStaff PlatformStaff[]
-  permissions RolePermission[]
+  permissions   RolePermission[]
 
   @@index([name])
 }
@@ -184,20 +187,21 @@ model RolePermission {
 // Phase 5.
 // ---------------------------------------------------------------------------
 model Category {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   businessId  String
   name        String
   slug        String
   description String?
   parentId    String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  parent   Category?          @relation("CategoryChildren", fields: [parentId], references: [id], onDelete: SetNull)
-  children Category[]         @relation("CategoryChildren")
-  products Product[]
+  business                Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  parent                  Category?               @relation("CategoryChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children                Category[]              @relation("CategoryChildren")
+  products                Product[]
   storeDiscountCategories StoreDiscountCategory[]
+  promotionLinks          StorePromotion[]        @relation("PromotionLinkCategory")
 
   @@unique([businessId, slug])
   @@index([businessId])
@@ -234,14 +238,15 @@ model Product {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  business  Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  category  Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  images    ProductImage[]
-  variants  ProductVariant[]
-  inventory InventoryTransaction[]
-  cartItems CartItem[]
-  orderItems OrderItem[]
+  business              Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category              Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  images                ProductImage[]
+  variants              ProductVariant[]
+  inventory             InventoryTransaction[]
+  cartItems             CartItem[]
+  orderItems            OrderItem[]
   storeDiscountProducts StoreDiscountProduct[]
+  promotionLinks        StorePromotion[]       @relation("PromotionLinkProduct")
 
   @@unique([businessId, slug])
   @@index([businessId])
@@ -283,9 +288,9 @@ model ProductVariant {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  product   Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory InventoryTransaction[]
-  cartItems CartItem[]
+  product    Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  InventoryTransaction[]
+  cartItems  CartItem[]
   orderItems OrderItem[]
 
   @@index([productId])
@@ -304,8 +309,8 @@ model Cart {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  business Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user     User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
   items    CartItem[]
 
   @@unique([businessId, sessionId])
@@ -343,30 +348,32 @@ model CartItem {
 // or manual dashboard confirmation).
 // ---------------------------------------------------------------------------
 model Order {
-  id              String    @id @default(cuid())
-  businessId      String
-  userId          String?
-  orderNumber     String    @default("")
-  status          String    @default("payment_pending")
-  paymentMethod   String    @default("bank_transfer")
-  paidAt          DateTime?
-  customerName    String
-  customerEmail   String
-  customerPhone   String?
-  deliveryMethod  String    @default("standard")
-  deliveryAddress Json?
-  subtotal        Decimal   @db.Decimal(12, 2)
-  discountTotal   Decimal   @db.Decimal(12, 2) @default(0)
-  deliveryFee     Decimal   @db.Decimal(12, 2) @default(0)
-  total           Decimal   @db.Decimal(12, 2)
-  notes           String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id                String    @id @default(cuid())
+  businessId        String
+  userId            String?
+  orderNumber       String    @default("")
+  status            String    @default("payment_pending")
+  paymentMethod     String    @default("bank_transfer")
+  paidAt            DateTime?
+  customerName      String
+  customerEmail     String
+  customerPhone     String?
+  deliveryMethod    String    @default("standard")
+  deliveryStateCode String?
+  deliveryQuoteJson Json?
+  deliveryAddress   Json?
+  subtotal          Decimal   @db.Decimal(12, 2)
+  discountTotal     Decimal   @default(0) @db.Decimal(12, 2)
+  deliveryFee       Decimal   @default(0) @db.Decimal(12, 2)
+  total             Decimal   @db.Decimal(12, 2)
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  business    Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user        User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
-  items       OrderItem[]
-  history     OrderStatusHistory[]
+  business     Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user         User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items        OrderItem[]
+  history      OrderStatusHistory[]
   transactions Transaction[]
 
   @@index([businessId])
@@ -375,6 +382,7 @@ model Order {
   @@index([createdAt])
   @@index([businessId, createdAt])
   @@index([businessId, status])
+  @@index([businessId, deliveryStateCode])
 }
 
 // ---------------------------------------------------------------------------
@@ -393,9 +401,9 @@ model OrderItem {
   total        Decimal  @db.Decimal(12, 2)
   createdAt    DateTime @default(now())
 
-  order   Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
-  variant ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
 }
@@ -432,7 +440,7 @@ model PaymentProvider {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
   secret   PaymentProviderSecret?
 
   @@unique([businessId, provider])
@@ -464,16 +472,16 @@ model PaymentProviderSecret {
 // and a NULL providerRef.
 // ---------------------------------------------------------------------------
 model Transaction {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   businessId  String
   orderId     String?
   provider    String
   providerRef String?
-  amount      Decimal   @db.Decimal(12, 2)
-  status      String    @default("initiated")
-  type        String    @default("payment")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  amount      Decimal  @db.Decimal(12, 2)
+  status      String   @default("initiated")
+  type        String   @default("payment")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -490,14 +498,14 @@ model Transaction {
 // transaction). changeQty is signed: +n = received/added, -n = sold/adjusted.
 // ---------------------------------------------------------------------------
 model InventoryTransaction {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   businessId  String
   productId   String
   variantId   String?
   changeQty   Int
   reason      String
   createdById String?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime @default(now())
 
   business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
   product  Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -522,23 +530,23 @@ model InventoryTransaction {
 // always null for the Free plan (₦0 — Paystack has nothing to bill).
 // ---------------------------------------------------------------------------
 model SubscriptionPlan {
-  id                 String   @id @default(cuid())
-  name               String   @unique // 'starter'(Free) | 'business'(Starter) | 'premium'(Growth)
-  displayName        String
-  description        String?
-  monthlyPriceNaira  Decimal  @db.Decimal(12, 2)
-  annualPriceNaira   Decimal  @db.Decimal(12, 2)
-  productLimit       Int      @default(50)
-  staffLimit         Int      @default(2)
-  orderLimit         Int      @default(50)        // orders per calendar month
-  customDomain       Boolean  @default(false)
-  removeBranding     Boolean  @default(false)     // paid plans remove SHOPORA footer
-  analyticsTier      String   @default("basic")   // basic | advanced
-  paystackPlanCode   String?                      // native Paystack plan code (PLN_…), monthly interval
-  isActive           Boolean  @default(true)
-  sortOrder          Int      @default(0)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(cuid())
+  name              String   @unique // 'starter'(Free) | 'business'(Starter) | 'premium'(Growth)
+  displayName       String
+  description       String?
+  monthlyPriceNaira Decimal  @db.Decimal(12, 2)
+  annualPriceNaira  Decimal  @db.Decimal(12, 2)
+  productLimit      Int      @default(50)
+  staffLimit        Int      @default(2)
+  orderLimit        Int      @default(50) // orders per calendar month
+  customDomain      Boolean  @default(false)
+  removeBranding    Boolean  @default(false) // paid plans remove SHOPORA footer
+  analyticsTier     String   @default("basic") // basic | advanced
+  paystackPlanCode  String? // native Paystack plan code (PLN_…), monthly interval
+  isActive          Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   subscriptions Subscription[]
 
@@ -564,22 +572,22 @@ model SubscriptionPlan {
 // legacy rows it doubles as the grace/suspension deadline.
 // ---------------------------------------------------------------------------
 model Subscription {
-  id                       String   @id @default(cuid())
-  businessId               String   @unique
-  planId                   String
-  billingCycle             String   @default("monthly") // monthly (annual reserved)
-  status                   String   @default("trial")   // trial|active|past_due|suspended|cancelled
-  trialEndsAt              DateTime?
-  currentPeriodEnd         DateTime
-  cancelledAt              DateTime?
-  paystackCustomerCode     String?
+  id                        String    @id @default(cuid())
+  businessId                String    @unique
+  planId                    String
+  billingCycle              String    @default("monthly") // monthly (annual reserved)
+  status                    String    @default("trial") // trial|active|past_due|suspended|cancelled
+  trialEndsAt               DateTime?
+  currentPeriodEnd          DateTime
+  cancelledAt               DateTime?
+  paystackCustomerCode      String?
   paystackAuthorizationCode String?
-  paystackSubscriptionCode String?  // native Paystack Subscription code (SUB_…), cleared on downgrade
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  paystackSubscriptionCode  String? // native Paystack Subscription code (SUB_…), cleared on downgrade
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  plan     SubscriptionPlan @relation(fields: [planId], references: [id])
+  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan      @relation(fields: [planId], references: [id])
   history  SubscriptionHistory[]
 
   @@index([status])
@@ -656,8 +664,8 @@ model AuditLog {
   id           String   @id @default(cuid())
   actorUserId  String?
   businessId   String?
-  action       String   // e.g. 'impersonate.start' | 'business.suspend' | 'plan.update'
-  target       String?  // human-meaningful subject: business slug, plan name, admin email
+  action       String // e.g. 'impersonate.start' | 'business.suspend' | 'plan.update'
+  target       String? // human-meaningful subject: business slug, plan name, admin email
   metadataJson Json?
   createdAt    DateTime @default(now())
 
@@ -680,15 +688,15 @@ model SupportTicket {
   userId         String?
   subject        String
   body           String
-  status         String   @default("open")      // open | in_progress | resolved | closed
-  priority       String   @default("normal")    // low | normal | high | urgent
+  status         String   @default("open") // open | in_progress | resolved | closed
+  priority       String   @default("normal") // low | normal | high | urgent
   assigneeUserId String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  business Business?   @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  assignee User?       @relation("TicketAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignee User?     @relation("TicketAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([priority])
@@ -701,17 +709,17 @@ model SupportTicket {
 // usage cap, and validity window.
 // ---------------------------------------------------------------------------
 model Coupon {
-  id             String   @id @default(cuid())
-  code           String   @unique
-  kind           String   @default("percentage") // percentage | fixed
-  value          Decimal  @db.Decimal(12, 2)
-  minOrderAmount Decimal? @db.Decimal(12, 2)
+  id             String    @id @default(cuid())
+  code           String    @unique
+  kind           String    @default("percentage") // percentage | fixed
+  value          Decimal   @db.Decimal(12, 2)
+  minOrderAmount Decimal?  @db.Decimal(12, 2)
   maxUses        Int?
-  usedCount      Int      @default(0)
+  usedCount      Int       @default(0)
   startsAt       DateTime?
   expiresAt      DateTime?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
   createdById    String?
 
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
@@ -762,16 +770,16 @@ model PlatformSetting {
 //   elements.*.responsive — optional per-element breakpoint config (JSON)
 // ---------------------------------------------------------------------------
 model StorefrontDesign {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   businessId  String
-  name        String   @default("Untitled design")
-  status      String   @default("draft") // draft | published (Part 2)
-  canvas      Json     @default("{}")    // StorefrontCanvas
-  elements    Json     @default("[]")    // StorefrontElement[]
-  metadata    Json     @default("{}")    // reserved for Part 2 (responsive/safe-zone)
+  name        String    @default("Untitled design")
+  status      String    @default("draft") // draft | published (Part 2)
+  canvas      Json      @default("{}") // StorefrontCanvas
+  elements    Json      @default("[]") // StorefrontElement[]
+  metadata    Json      @default("{}") // reserved for Part 2 (responsive/safe-zone)
   publishedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
@@ -799,21 +807,22 @@ model StorefrontDesign {
 // discount (see resolveUnitPrice in src/lib/pricing.ts).
 // ---------------------------------------------------------------------------
 model StoreDiscount {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   businessId String
   name       String
-  type       String   // percent | fixed
-  value      Decimal  @db.Decimal(12, 2)
-  scope      String   @default("all") // all | products | categories
+  type       String // percent | fixed
+  value      Decimal   @db.Decimal(12, 2)
+  scope      String    @default("all") // all | products | categories
   startsAt   DateTime
   endsAt     DateTime?
-  enabled    Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  enabled    Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  business   Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  products   StoreDiscountProduct[]
-  categories StoreDiscountCategory[]
+  business       Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products       StoreDiscountProduct[]
+  categories     StoreDiscountCategory[]
+  promotionLinks StorePromotion[]        @relation("PromotionLinkDiscount")
 
   @@index([businessId])
   @@index([businessId, enabled])
@@ -836,7 +845,7 @@ model StoreDiscountProduct {
 }
 
 // ---------------------------------------------------------------------------
-// StoreDiscountCategory — which categories a 'categories'-scoped discount
+// StoreDiscountCategory �?" which categories a 'categories'-scoped discount
 // targets. Applies to every product in the category.
 // ---------------------------------------------------------------------------
 model StoreDiscountCategory {
@@ -850,3 +859,81 @@ model StoreDiscountCategory {
   @@unique([discountId, categoryId])
   @@index([categoryId])
 }
+
+// ---------------------------------------------------------------------------
+// StorePromotion �?" a MERCHANT-configured campaign/banner (Marketing). Distinct
+// from automatic discounts (StoreDiscount): promotions are scheduled content
+// placements shown on the storefront, optionally linking to a product,
+// category, discount, or an external URL. Tenant-scoped; status is derived
+// from enabled + date window (never stored).
+// ---------------------------------------------------------------------------
+model StorePromotion {
+  id             String    @id @default(cuid())
+  businessId     String
+  name           String
+  title          String
+  subtitle       String?
+  imageUrl       String?
+  ctaLabel       String?
+  linkType       String    @default("none") // none | product | category | discount | external_url
+  linkProductId  String?
+  linkCategoryId String?
+  linkDiscountId String?
+  externalUrl    String?
+  placement      String    @default("home_strip") // home_strip | home_mid
+  sortOrder      Int       @default(0)
+  startsAt       DateTime
+  endsAt         DateTime?
+  enabled        Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  linkProduct  Product?       @relation("PromotionLinkProduct", fields: [linkProductId], references: [id], onDelete: SetNull)
+  linkCategory Category?      @relation("PromotionLinkCategory", fields: [linkCategoryId], references: [id], onDelete: SetNull)
+  linkDiscount StoreDiscount? @relation("PromotionLinkDiscount", fields: [linkDiscountId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([businessId, enabled, placement])
+  @@index([businessId, startsAt, endsAt])
+}
+
+model DeliveryZone {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  stateCode   String
+  countryCode String   @default("NG")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  rates    DeliveryRate[]
+
+  @@unique([businessId, stateCode])
+  @@index([businessId, isActive])
+  @@index([stateCode])
+}
+
+model DeliveryRate {
+  id         String   @id @default(cuid())
+  businessId String
+  zoneId     String
+  methodId   String
+  methodName String
+  fee        Decimal  @db.Decimal(12, 2)
+  minDays    Int?
+  maxDays    Int?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  zone     DeliveryZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@unique([zoneId, methodId])
+  @@index([businessId, methodId])
+  @@index([businessId, isActive])
+}
+

@@ -5,6 +5,7 @@ import { getStorefrontBusiness, getStorefrontProduct } from '@/lib/storefront';
 import { getActiveDiscountRules } from '@/lib/discounts';
 import Gallery from '../../../_components/Gallery';
 import BuyPanel from '../../../_components/BuyPanel';
+import DeliveryEstimate from '../../../_components/DeliveryEstimate';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +84,7 @@ export default async function StoreProductDetail({
 
           <div className="mt-6">
             <BuyPanel product={product} slug={biz.slug} rules={rules} />
+            <DeliveryEstimate slug={biz.slug} />
           </div>
 
           {product.sku && (

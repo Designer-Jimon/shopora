@@ -11,7 +11,7 @@ import { jsonError, jsonCreated, authErrors } from '@/lib/http';
 import { getTenantContext } from '@/lib/tenant';
 import { withTenant } from '@/lib/withTenant';
 import { readCartSessionId, resolveCartBusiness } from '@/lib/cart';
-import { placeOrder, type DeliveryAddress } from '@/lib/order';
+import { getDeliveryZonesForBusiness, placeOrder, type DeliveryAddress } from '@/lib/order';
 import { getConnectedProvider } from '@/lib/payments';
 import { recordPaymentInitiation } from '@/lib/payments/orders';
 import { PAYMENT_METHODS } from '@/lib/payments/types';
@@ -70,6 +70,7 @@ export const POST = withTenant(async (request: NextRequest, ctx) => {
       ? body.paymentMethod
       : PAYMENT_METHODS.bankTransfer;
 
+  const deliveryZones = await getDeliveryZonesForBusiness(biz.id);
   const result = await placeOrder({
     businessId: biz.id,
     sessionId,
@@ -79,6 +80,8 @@ export const POST = withTenant(async (request: NextRequest, ctx) => {
     customerPhone: typeof body.phone === 'string' && body.phone ? body.phone : null,
     deliveryMethodId: typeof body.deliveryMethod === 'string' ? body.deliveryMethod : '',
     deliveryConfig: biz.deliveryConfig,
+    deliveryZones,
+    deliveryStateCode: typeof body.deliveryStateCode === 'string' ? body.deliveryStateCode : (typeof deliveryAddressRaw?.state === 'string' ? deliveryAddressRaw.state : null),
     deliveryAddress,
     paymentMethod,
     notes: typeof body.notes === 'string' && body.notes ? body.notes : null,

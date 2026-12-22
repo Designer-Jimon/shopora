@@ -7,7 +7,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonOk, authErrors } from '@/lib/http';
-import { slugify } from '@/lib/validate';
+import { isReservedBusinessSlug, slugify } from '@/lib/validate';
 import { withTenant } from '@/lib/withTenant';
 import { getTenantContext } from '@/lib/tenant';
 
@@ -26,9 +26,14 @@ export const POST = withTenant(async (request: NextRequest) => {
   const ctx = getTenantContext();
   const ownBusinessId = ctx?.authenticated ? ctx.businessId : undefined;
 
-  let candidate = base;
+  let candidate = isReservedBusinessSlug(base) ? `${base}-store` : base;
   let counter = 2;
   for (;;) {
+    if (isReservedBusinessSlug(candidate)) {
+      candidate = `${base}-${counter}`;
+      counter++;
+      continue;
+    }
     const owner = await prisma.business.findFirst({
       where: { slug: candidate, ...(ownBusinessId ? { id: { not: ownBusinessId } } : {}) },
       select: { id: true },

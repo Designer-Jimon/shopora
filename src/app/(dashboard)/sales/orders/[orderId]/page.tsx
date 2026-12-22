@@ -8,6 +8,19 @@ import OrderStatusActions from '../../../_components/orders/OrderStatusActions';
 
 export const dynamic = 'force-dynamic';
 
+const TX_STATUS_LABELS: Record<string, string> = {
+  initiated: 'Initiated',
+  pending: 'Pending',
+  success: 'Success',
+  failed: 'Failed',
+};
+
+function txStatusStyle(status: string): { background: string; color: string } {
+  if (status === 'success') return { background: '#d1fae5', color: '#065f46' };
+  if (status === 'failed') return { background: '#fee2e2', color: '#991b1b' };
+  return { background: '#fef3c7', color: '#92400e' };
+}
+
 export default async function OrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
   const access = await requireDashboardAccess();
   const { orderId } = await params;
@@ -21,7 +34,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
         href="/sales/orders"
         className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:underline"
       >
-        ← Back to orders
+        ? Back to orders
       </Link>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -41,7 +54,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
         <span>Placed {order.createdAt.toLocaleString('en-NG')}</span>
         <span>
           {PAYMENT_METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod}
-          {order.paidAt && ` · paid ${order.paidAt.toLocaleString('en-NG')}`}
+          {order.paidAt && ` - paid ${order.paidAt.toLocaleString('en-NG')}`}
         </span>
       </div>
 
@@ -99,19 +112,32 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
               </dd>
             </div>
             {order.deliveryAddress ? (
-              <div>
-                <dt className="text-[var(--color-text-muted)]">Address</dt>
-                <dd className="whitespace-pre-line text-[var(--color-text)]">
-                  {order.deliveryAddress.address}
-                  {order.deliveryAddress.landmark ? `\n${order.deliveryAddress.landmark}` : ''}
-                  {'\n'}
-                  {[order.deliveryAddress.city, order.deliveryAddress.state].filter(Boolean).join(', ')}
-                </dd>
-              </div>
+              <>
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">State</dt>
+                  <dd className="text-[var(--color-text)]">{order.deliveryAddress.state || '-'}</dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">City</dt>
+                  <dd className="text-[var(--color-text)]">{order.deliveryAddress.city || '-'}</dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">Address</dt>
+                  <dd className="whitespace-pre-line text-[var(--color-text)]">{order.deliveryAddress.address}</dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">Landmark</dt>
+                  <dd className="text-[var(--color-text)]">{order.deliveryAddress.landmark || '-'}</dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">Delivery fee</dt>
+                  <dd className="text-[var(--color-text)]">{order.deliveryFee === 0 ? 'Free' : formatPrice(order.deliveryFee)}</dd>
+                </div>
+              </>
             ) : (
               <div>
-                <dt className="text-[var(--color-text-muted)]">Address</dt>
-                <dd className="text-[var(--color-text-muted)]">To be arranged at pickup.</dd>
+                <dt className="text-[var(--color-text-muted)]">Details</dt>
+                <dd className="text-[var(--color-text-muted)]">Pickup - no delivery address.</dd>
               </div>
             )}
           </dl>
@@ -119,14 +145,72 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
       </div>
 
       <section className="mt-4 rounded-lg border border-[var(--color-border)] bg-white p-5">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Payment</h2>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-[var(--color-text-muted)]">Method</dt>
+            <dd className="font-medium text-[var(--color-text)]">{PAYMENT_METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--color-text-muted)]">Amount</dt>
+            <dd className="font-medium text-[var(--color-text)]">{formatPrice(order.total)}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--color-text-muted)]">Paid at</dt>
+            <dd className="text-[var(--color-text)]">{order.paidAt ? order.paidAt.toLocaleString('en-NG') : '-'}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--color-text-muted)]">Order date</dt>
+            <dd className="text-[var(--color-text)]">{order.createdAt.toLocaleString('en-NG')}</dd>
+          </div>
+        </dl>
+
+        <div className="mt-4 border-t border-[var(--color-border)] pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Payment records</p>
+          {order.transactions.length === 0 ? (
+            <p className="mt-2 text-sm text-[var(--color-text-muted)]">No payment records yet.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
+                    <th className="py-2 pr-4">Reference</th>
+                    <th className="py-2 pr-4">Provider</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4 text-right">Amount</th>
+                    <th className="py-2 text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {order.transactions.map((tx) => (
+                    <tr key={tx.id}>
+                      <td className="whitespace-nowrap py-2 pr-4 font-mono text-xs text-[var(--color-text)]">{tx.providerRef ?? '-'}</td>
+                      <td className="py-2 pr-4 text-[var(--color-text)]">{tx.provider}</td>
+                      <td className="py-2 pr-4">
+                        <span className="inline-block rounded-full px-2 py-0.5 text-xs font-semibold" style={txStatusStyle(tx.status)}>
+                          {TX_STATUS_LABELS[tx.status] ?? tx.status}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4 text-right font-medium text-[var(--color-text)]">{formatPrice(tx.amount)}</td>
+                      <td className="whitespace-nowrap py-2 text-right text-[var(--color-text-muted)]">{tx.createdAt.toLocaleString('en-NG')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="mt-4 rounded-lg border border-[var(--color-border)] bg-white p-5">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Items</h2>
         <ul className="mt-3 divide-y divide-[var(--color-border)] text-sm">
           {order.items.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
               <span className="text-[var(--color-text)]">
-                {item.quantity} × {item.productName}
+                {item.quantity} - {item.productName}
                 {item.variantLabel && (
-                  <span className="text-[var(--color-text-muted)]"> — {item.variantLabel}</span>
+                  <span className="text-[var(--color-text-muted)]"> - {item.variantLabel}</span>
                 )}
               </span>
               <span className="shrink-0 text-right">
@@ -147,7 +231,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
           {order.discountTotal > 0 && (
             <div className="flex justify-between">
               <dt className="text-[var(--color-text-muted)]">Discount</dt>
-              <dd className="text-green-700">−{formatPrice(order.discountTotal)}</dd>
+              <dd className="text-green-700">-{formatPrice(order.discountTotal)}</dd>
             </div>
           )}
           <div className="flex justify-between">

@@ -27,6 +27,18 @@ async function main() {
 
   console.log(`  → ${Object.keys(permissionRecords).length} permissions`);
 
+  // Phase 0 marketplace flag (default off). Idempotent.
+  await prisma.platformSetting.upsert({
+    where: { key: 'marketplace_enabled' },
+    update: {},
+    create: {
+      key: 'marketplace_enabled',
+      value: { enabled: false },
+      description: 'Enable public marketplace surfaces (default off).',
+    },
+  });
+  console.log('  + marketplace_enabled setting ensured');
+
   console.log('Seeding roles...');
 
   for (const seedRole of SEED_ROLES) {

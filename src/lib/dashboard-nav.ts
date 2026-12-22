@@ -126,6 +126,12 @@ export const DASHBOARD_NAV: DashboardNavSection[] = [
         permission: 'settings.read',
       },
       {
+        label: 'Delivery Rates',
+        href: '/store/delivery',
+        description: 'Delivery mode and per-state fees',
+        permission: 'settings.read',
+      },
+      {
         label: 'Design Studio',
         href: '/store/appearance',
         description: 'Design your storefront hero',

@@ -209,34 +209,41 @@ model Category {
 }
 
 // ---------------------------------------------------------------------------
-// Products — the catalog item. Always business-scoped; every query must filter
+// Products - the catalog item. Always business-scoped; every query must filter
 // by the verified session's businessId (never client input).
 //
 // status: draft | active | archived. stockQuantity is the base stock for
 // products WITHOUT variants; products WITH variants track stock per-variant
 // (their effective stock is the sum of variant stock).
 //
-// ⚠️ SUBSCRIPTION LIMIT: product_limit is enforced server-side on create
+// SUBSCRIPTION LIMIT: product_limit is enforced server-side on create
 // against the business's plan (SubscriptionPlan.productLimit). See POST
 // /api/products and src/lib/subscriptions/*.
 // ---------------------------------------------------------------------------
 model Product {
-  id             String   @id @default(cuid())
-  businessId     String
-  categoryId     String?
-  name           String
-  slug           String
-  description    String?
-  brand          String?
-  sku            String?
-  price          Decimal  @db.Decimal(10, 2)
-  discountPrice  Decimal? @db.Decimal(10, 2)
-  status         String   @default("draft")
-  stockQuantity  Int      @default(0)
-  seoTitle       String?
-  seoDescription String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  businessId         String
+  categoryId         String?
+  name               String
+  slug               String
+  description        String?
+  descriptionRich    String?
+  keyFeatures        Json?
+  specificationsJson Json?
+  brand              String?
+  model              String?
+  warranty           String?
+  whatsInBox         String?
+  weight             Decimal? @db.Decimal(10, 2)
+  sku                String?
+  price              Decimal  @db.Decimal(10, 2)
+  discountPrice      Decimal? @db.Decimal(10, 2)
+  status             String   @default("draft")
+  stockQuantity      Int      @default(0)
+  seoTitle           String?
+  seoDescription     String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   business              Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
   category              Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)

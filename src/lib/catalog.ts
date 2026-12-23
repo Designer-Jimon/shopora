@@ -6,6 +6,7 @@ import prisma from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
 import { SUBSCRIPTION_STATUSES } from '@/lib/subscriptions/plans';
 import { getSubscriptionState } from '@/lib/subscriptions/state';
+import { safeSpecGroups, safeStringArray, type SpecGroup } from '@/lib/product-details';
 
 // ------------------------------------------------------------------
 // Serialization helpers
@@ -18,7 +19,14 @@ export type SerializedProduct = {
   name: string;
   slug: string;
   description: string | null;
+  descriptionRich: string | null;
+  keyFeatures: string[];
+  specifications: SpecGroup[];
   brand: string | null;
+  model: string | null;
+  warranty: string | null;
+  whatsInBox: string | null;
+  weight: number | null;
   sku: string | null;
   price: number;
   discountPrice: number | null;
@@ -79,7 +87,14 @@ export function serializeProduct(p: {
   name: string;
   slug: string;
   description: string | null;
+  descriptionRich?: string | null;
+  keyFeatures?: unknown;
+  specificationsJson?: unknown;
   brand: string | null;
+  model?: string | null;
+  warranty?: string | null;
+  whatsInBox?: string | null;
+  weight?: unknown;
   sku: string | null;
   price: unknown;
   discountPrice: unknown;
@@ -106,7 +121,14 @@ export function serializeProduct(p: {
     name: p.name,
     slug: p.slug,
     description: p.description,
+    descriptionRich: p.descriptionRich ?? p.description ?? null,
+    keyFeatures: safeStringArray(p.keyFeatures),
+    specifications: safeSpecGroups(p.specificationsJson),
     brand: p.brand,
+    model: p.model ?? null,
+    warranty: p.warranty ?? null,
+    whatsInBox: p.whatsInBox ?? null,
+    weight: serializeDecimal(p.weight),
     sku: p.sku,
     price: serializeDecimal(p.price) as number,
     discountPrice: serializeDecimal(p.discountPrice),

@@ -239,13 +239,59 @@ export async function getStorefrontProduct(
   return row ? serializeProduct(row) : null;
 }
 
+/** More active products from the same store, excluding current product. */
+export async function listMoreFromShop(
+  businessId: string,
+  excludeProductId: string,
+  take = 8,
+): Promise<SerializedProduct[]> {
+  const rows = await prisma.product.findMany({
+    where: { businessId, status: 'active', id: { not: excludeProductId } },
+    orderBy: { createdAt: 'desc' },
+    take,
+    include: PRODUCT_INCLUDE,
+  });
+  return rows.map((r) => serializeProduct(r));
+}
+
+/** Related products: same store, same category first, then other active store products. */
+export async function listRelatedStoreProducts(
+  businessId: string,
+  product: { id: string; categoryId: string | null },
+  take = 8,
+): Promise<SerializedProduct[]> {
+  const baseWhere = { businessId, status: 'active', id: { not: product.id } };
+  const sameCategory = product.categoryId
+    ? await prisma.product.findMany({
+        where: { ...baseWhere, categoryId: product.categoryId },
+        orderBy: { createdAt: 'desc' },
+        take,
+        include: PRODUCT_INCLUDE,
+      })
+    : [];
+
+  const ids = new Set(sameCategory.map((p) => p.id));
+  const remaining = take - sameCategory.length;
+  const fallback =
+    remaining > 0
+      ? await prisma.product.findMany({
+          where: { ...baseWhere, id: { notIn: [product.id, ...ids] } },
+          orderBy: { createdAt: 'desc' },
+          take: remaining,
+          include: PRODUCT_INCLUDE,
+        })
+      : [];
+
+  return [...sameCategory, ...fallback].map((r) => serializeProduct(r));
+}
+
 // ---------------------------------------------------------------------------
 // Storefront Design Studio integration (Part 2)
 //
 // Exactly ONE design can be `published` per business (enforced by the API on
 // PATCH). The storefront home renders that design as its hero when one exists
 // and falls back to the default banner/gradient hero otherwise. `?preview=1`
-// additionally shows the latest saved draft — but ONLY to the business's own
+// additionally shows the latest saved draft �?" but ONLY to the business's own
 // staff (settings.read), never to the public or to other tenants.
 // ---------------------------------------------------------------------------
 

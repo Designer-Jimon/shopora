@@ -34,9 +34,9 @@ export default function TransactionsView({ transactions }: { transactions: Trans
       {transactions.length === 0 && (
         <div className="mt-6 rounded-lg border border-dashed border-[var(--color-border)] bg-white p-10 text-center">
           <p className="text-sm font-medium text-[var(--color-text)]">No transactions yet</p>
-          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Once customers check out ??" online or via transfer ??" the payment records will appear here.
-          </p>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              Once customers check out &mdash; online or via transfer &mdash; the payment records will appear here.
+            </p>
         </div>
       )}
 

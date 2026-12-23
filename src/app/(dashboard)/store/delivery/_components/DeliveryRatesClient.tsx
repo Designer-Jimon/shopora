@@ -5,6 +5,8 @@ import { NIGERIA_DELIVERY_STATES } from '@/lib/delivery/types';
 
 type Rate = { methodId: 'standard' | 'express'; methodName: string; fee: number; minDays: number | null; maxDays: number | null; isActive: boolean };
 type Zone = { stateCode: string; name: string; isActive: boolean; rates: Rate[] };
+type ApiRate = { methodId?: unknown; fee?: unknown; minDays?: unknown; maxDays?: unknown; isActive?: unknown };
+type ApiZone = { stateCode?: unknown; name?: unknown; isActive?: unknown; rates?: ApiRate[] };
 
 const METHODS: { id: 'standard' | 'express'; name: string }[] = [
   { id: 'standard', name: 'Standard Delivery' },
@@ -39,19 +41,22 @@ export default function DeliveryRatesClient({ canWrite }: { canWrite: boolean })
         setMode(data.mode === 'per_state' ? 'per_state' : 'flat');
         setDefaultFee(data.defaultFee == null ? '' : String(data.defaultFee));
         const byCode = new Map<string, Zone>();
-        for (const z of (data.zones || []) as any[]) {
+        for (const z of (data.zones || []) as ApiZone[]) {
+          const stateCode = typeof z.stateCode === 'string' ? z.stateCode : '';
+          if (!stateCode) continue;
+          const name = typeof z.name === 'string' ? z.name : stateCode;
           const rates = METHODS.map((m) => {
-            const r = (z.rates || []).find((x: any) => x.methodId === m.id);
+            const r = (z.rates || []).find((x) => x.methodId === m.id);
             return {
               methodId: m.id,
               methodName: m.name,
               fee: Number(r?.fee ?? 0),
-              minDays: r?.minDays ?? null,
-              maxDays: r?.maxDays ?? null,
+              minDays: typeof r?.minDays === 'number' ? r.minDays : r?.minDays == null ? null : Number(r.minDays),
+              maxDays: typeof r?.maxDays === 'number' ? r.maxDays : r?.maxDays == null ? null : Number(r.maxDays),
               isActive: r?.isActive !== false,
             } as Rate;
           });
-          byCode.set(z.stateCode, { stateCode: z.stateCode, name: z.name, isActive: z.isActive !== false, rates });
+          byCode.set(stateCode, { stateCode, name, isActive: z.isActive !== false, rates });
         }
         setZones(NIGERIA_DELIVERY_STATES.map((s) => byCode.get(s.code) ?? { ...blankZone(s.code, s.name), isActive: false }));
       } catch (e) {

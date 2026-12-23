@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { requireDashboardAccess } from '@/lib/dashboard';
 import { getProduct } from '@/lib/catalog';
+import { safeSpecGroups } from '@/lib/product-details';
 import prisma from '@/lib/prisma';
 import ProductForm from '../../../_components/products/ProductForm';
 
@@ -23,7 +24,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     id: product.id,
     name: product.name,
     description: product.description,
+    descriptionRich: product.descriptionRich ?? product.description,
+    keyFeatures: Array.isArray(product.keyFeatures) ? product.keyFeatures.filter((v): v is string => typeof v === 'string') : [],
+    specifications: safeSpecGroups(product.specificationsJson),
     brand: product.brand,
+    model: product.model,
+    warranty: product.warranty,
+    whatsInBox: product.whatsInBox,
+    weight: product.weight != null ? Number(product.weight) : null,
     sku: product.sku,
     price: Number(product.price),
     discountPrice: product.discountPrice != null ? Number(product.discountPrice) : null,

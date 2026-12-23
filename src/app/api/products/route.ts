@@ -9,6 +9,8 @@ import { requireAuthHandler } from '@/lib/withTenant';
 import { listProducts, canCreateProduct, serializeProduct, type ProductListParams } from '@/lib/catalog';
 import prisma from '@/lib/prisma';
 import { slugify } from '@/lib/validate';
+import { parseProductDetailsFromBody } from '@/lib/product-details';
+import { writeAuditLog } from '@/lib/audit';
 
 const LOW_STOCK_THRESHOLD = parseInt(process.env.LOW_STOCK_THRESHOLD ?? '5', 10);
 
@@ -68,6 +70,13 @@ export const POST = requireAuthHandler(async (request: NextRequest) => {
     return jsonError('Validation failed', 422);
   }
 
+  let details;
+  try {
+    details = parseProductDetailsFromBody(body);
+  } catch (e) {
+    return jsonError(e instanceof Error ? e.message : 'Invalid product details', 422);
+  }
+
   // Tenant isolation: a category can only be used if it belongs to this business.
   const categoryId = (body.categoryId as string) || null;
   if (categoryId) {
@@ -92,8 +101,15 @@ export const POST = requireAuthHandler(async (request: NextRequest) => {
       categoryId,
       name: (body.name as string).trim(),
       slug,
-      description: (body.description as string)?.trim() || null,
-      brand: (body.brand as string)?.trim() || null,
+      description: details.description,
+      descriptionRich: details.descriptionRich,
+      keyFeatures: details.keyFeatures ?? undefined,
+      specificationsJson: details.specificationsJson ?? undefined,
+      brand: details.brand,
+      model: details.model,
+      warranty: details.warranty,
+      whatsInBox: details.whatsInBox,
+      weight: details.weight,
       sku: (body.sku as string)?.trim() || null,
       price: Number(body.price),
       discountPrice: body.discountPrice != null ? Number(body.discountPrice) : null,
@@ -112,6 +128,14 @@ export const POST = requireAuthHandler(async (request: NextRequest) => {
       images: { select: { id: true, url: true, position: true } },
       variants: { select: { id: true, sku: true, color: true, size: true, weight: true, priceOverride: true, stockQuantity: true } },
     },
+  });
+
+  await writeAuditLog({
+    actorUserId: ctx.userId,
+    businessId: ctx.businessId,
+    action: 'product.create',
+    target: product.id,
+    metadata: { name: product.name, slug: product.slug, hasRichDetails: Boolean(details.descriptionRich || details.keyFeatures || details.specificationsJson) },
   });
 
   // Create variants if provided

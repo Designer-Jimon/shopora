@@ -10,6 +10,8 @@ import { requireAuthHandler } from '@/lib/withTenant';
 import { getProduct, serializeProduct } from '@/lib/catalog';
 import prisma from '@/lib/prisma';
 import { slugify } from '@/lib/validate';
+import { parseProductDetailsFromBody } from '@/lib/product-details';
+import { writeAuditLog } from '@/lib/audit';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -81,7 +83,7 @@ export const PATCH = requireAuthHandler(async (request: NextRequest, context: un
     }
   }
 
-  const optionalText = ['description', 'brand', 'sku', 'seoTitle', 'seoDescription', 'categoryId'] as const;
+  const optionalText = ['description', 'brand', 'sku', 'seoTitle', 'seoDescription', 'categoryId', 'model', 'warranty', 'whatsInBox'] as const;
   for (const field of optionalText) {
     if (field in body) {
       data[field] = typeof body[field] === 'string' ? (body[field] as string).trim() || null : body[field] ?? null;
@@ -89,6 +91,28 @@ export const PATCH = requireAuthHandler(async (request: NextRequest, context: un
   }
   if ('stockQuantity' in body) {
     data.stockQuantity = Number(body.stockQuantity ?? 0);
+  }
+  if ('weight' in body) {
+    data.weight = body.weight === null || body.weight === '' ? null : Number(body.weight);
+  }
+
+  const detailKeys = ['descriptionRich', 'keyFeatures', 'specificationsJson', 'brand', 'model', 'warranty', 'whatsInBox', 'weight', 'description'];
+  const hasDetailUpdate = detailKeys.some((k) => k in body);
+  if (hasDetailUpdate) {
+    try {
+      const details = parseProductDetailsFromBody(body);
+      if ('description' in body) data.description = details.description;
+      if ('descriptionRich' in body || 'description' in body) data.descriptionRich = details.descriptionRich;
+      if ('keyFeatures' in body) data.keyFeatures = details.keyFeatures ?? null;
+      if ('specificationsJson' in body) data.specificationsJson = details.specificationsJson ?? null;
+      if ('brand' in body) data.brand = details.brand;
+      if ('model' in body) data.model = details.model;
+      if ('warranty' in body) data.warranty = details.warranty;
+      if ('whatsInBox' in body) data.whatsInBox = details.whatsInBox;
+      if ('weight' in body) data.weight = details.weight;
+    } catch (e) {
+      return jsonError(e instanceof Error ? e.message : 'Invalid product details', 422);
+    }
   }
 
   if (errors.length > 0) return jsonError('Validation failed', 422);
@@ -160,6 +184,14 @@ export const PATCH = requireAuthHandler(async (request: NextRequest, context: un
     },
   });
 
+  await writeAuditLog({
+    actorUserId: ctx.userId,
+    businessId: ctx.businessId,
+    action: 'product.update',
+    target: id,
+    metadata: { fields: Object.keys(data) },
+  });
+
   return jsonOk(serializeProduct(updated));
 });
 
@@ -173,5 +205,12 @@ export const DELETE = requireAuthHandler(async (_request: NextRequest, context: 
   if (!product) return authErrors.notFound('Product not found');
 
   await prisma.product.delete({ where: { id } });
+  await writeAuditLog({
+    actorUserId: ctx.userId,
+    businessId: ctx.businessId,
+    action: 'product.delete',
+    target: id,
+    metadata: { name: product.name },
+  });
   return jsonNoContent();
 });
